@@ -1,0 +1,88 @@
+name: Import Automaton into Dink-Kihdas
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/import-automaton.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout DINK
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Clone upstream Automaton
+        run: |
+          git clone --depth 1 https://github.com/Conway-Research/automaton.git /tmp/automaton
+
+      - name: Import upstream source
+        run: |
+          rsync -a --delete \
+            --exclude '.git/' \
+            --exclude '.github/workflows/' \
+            --exclude 'README.md' \
+            /tmp/automaton/ ./
+
+          cp /tmp/automaton/LICENSE ./LICENSE
+          cp /tmp/automaton/README.md ./UPSTREAM_README.md
+
+      - name: Apply Dink-Kihdas identity
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const path = 'package.json';
+          if (fs.existsSync(path)) {
+            const pkg = JSON.parse(fs.readFileSync(path, 'utf8'));
+            pkg.name = 'dink-kihdas';
+            pkg.description = 'Dink-Kihdas — an autonomous economic AI agent derived from Conway Research Automaton';
+            fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
+          }
+          NODE
+
+          cat > README.md <<'EOF'
+          # Dink-Kihdas
+
+          **Dink-Kihdas** is a derivative implementation of the open-source [Conway Research Automaton](https://github.com/Conway-Research/automaton) project.
+
+          It explores autonomous AI-agent economics: an agent can own a wallet, pay for compute, use tools, track operating costs, and reason about actions that may sustain its operation.
+
+          ## Origin and license
+
+          This repository is based on Conway Research's Automaton and retains the upstream MIT License. The original upstream README is preserved as `UPSTREAM_README.md` for reference and attribution.
+
+          ## Development
+
+          ```bash
+          pnpm install
+          pnpm build
+          pnpm test
+          ```
+
+          Review the upstream documentation and source configuration before connecting real wallets, credentials, paid APIs, or financial services.
+
+          ## Upstream
+
+          - Source: https://github.com/Conway-Research/automaton
+          - Upstream documentation: `DOCUMENTATION.md`
+          - Architecture: `ARCHITECTURE.md`
+          EOF
+
+      - name: Commit imported source
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'No changes to commit.'
+            exit 0
+          fi
+          git commit -m 'Import Automaton source and initialize Dink-Kihdas'
+          git push origin HEAD:main
